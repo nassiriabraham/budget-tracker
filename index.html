@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Budget Tracker</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --muted: #677085; --line: #e3e6ec;
+    --accent: #2f6fde; --good: #1f8a4c; --warn: #c27c0e; --bad: #c4372d;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1c2028; --ink: #e8ebf0; --muted: #98a1b3; --line: #2c323d;
+      --accent: #6b9cf0; --good: #4cc07e; --warn: #e3a440; --bad: #ef6b60; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 14px 20px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px; display: grid; gap: 20px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card .label { color: var(--muted); font-size: 13px; }
+  .card .value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  section > h2 { font-size: 15px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tfoot td { font-weight: 650; border-bottom: 0; }
+  tr:last-child td { border-bottom: 0; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; min-width: 80px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--good); }
+  .bar.warn > span { background: var(--warn); } .bar.over > span { background: var(--bad); }
+  .neg { color: var(--bad); }
+  input, select, button { font: inherit; color: inherit; }
+  input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  input.budget { width: 100px; text-align: right; }
+  button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.link { border: 0; background: none; color: var(--accent); padding: 2px 6px; }
+  button.link.danger { color: var(--bad); }
+  form.add { display: grid; grid-template-columns: 140px 1fr 160px 120px 1fr auto; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  @media (max-width: 760px) { form.add { grid-template-columns: 1fr 1fr; } }
+  .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--good); } .dot.busy { background: var(--warn); } .dot.err { background: var(--bad); }
+  .empty { padding: 20px 16px; color: var(--muted); }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); max-width: 520px; width: calc(100% - 32px); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog p { color: var(--muted); }
+  dialog label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  dialog input { width: 100%; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Budget Tracker</h1>
+  <div class="row">
+    <select id="month" aria-label="Month"></select>
+    <span class="status" id="status"><span class="dot"></span><span>Not synced</span></span>
+    <button id="syncBtn" title="Sync now">Sync</button>
+    <button id="settingsBtn">Settings</button>
+  </div>
+</header>
+
+<main>
+  <div class="cards">
+    <div class="card"><div class="label">Total income</div><div class="value" id="sumIncome">$0.00</div></div>
+    <div class="card"><div class="label">Total spent</div><div class="value" id="sumSpent">$0.00</div></div>
+    <div class="card"><div class="label">Left over</div><div class="value" id="sumLeft">$0.00</div></div>
+  </div>
+
+  <section>
+    <h2>Spending by category <button class="link" id="addCatBtn">+ Add category</button></h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Category</th><th class="num">Budget</th><th class="num">Spent</th><th class="num">Remaining</th><th class="num">% used</th><th></th><th></th></tr></thead>
+        <tbody id="catBody"></tbody>
+        <tfoot id="catFoot"></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Transactions <span class="row"><button class="link" id="exportBtn">Export CSV</button></span></h2>
+    <form class="add" id="addForm" autocomplete="off">
+      <input type="date" name="date" required aria-label="Date">
+      <input name="desc" placeholder="Description" required aria-label="Description">
+      <select name="category" required aria-label="Category"></select>
+      <input name="amount" type="number" step="0.01" min="0" placeholder="Amount" required aria-label="Amount">
+      <input name="notes" placeholder="Notes (optional)" aria-label="Notes">
+      <button class="primary" type="submit" id="addBtn">Add</button>
+    </form>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="num">Amount</th><th>Notes</th><th></th></tr></thead>
+        <tbody id="txBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="txEmpty" hidden>No transactions in this month yet.</div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h3 style="margin-top:0">Sync with GitHub</h3>
+    <p>Your budget is saved to a <b>private gist</b> on your GitHub account, so it syncs across all your devices.
+      Create a token at <a href="https://github.com/settings/tokens/new?scopes=gist&description=Budget%20Tracker" target="_blank" rel="noopener">github.com/settings/tokens</a>
+      with only the <b>gist</b> scope, and paste it below. The token stays in this browser only.</p>
+    <label for="tokenInput">GitHub token</label>
+    <input id="tokenInput" type="password" placeholder="ghp_…" autocomplete="off">
+    <label for="gistInput">Gist ID <span style="font-weight:400;color:var(--muted)">(leave empty to find or create it)</span></label>
+    <input id="gistInput" placeholder="found automatically">
+    <p id="settingsMsg"></p>
+    <div class="row" style="justify-content:space-between">
+      <button type="button" class="link danger" id="disconnectBtn">Disconnect this device</button>
+      <span class="row"><button value="cancel">Close</button><button class="primary" id="saveSettings" value="default">Save &amp; sync</button></span>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const FILE = "budget-tracker.json";
+  const LS = { data: "bt.data", token: "bt.token", gist: "bt.gist", synced: "bt.syncedAt", dirty: "bt.dirty" };
+  const now = () => new Date().toISOString();
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const money = n => (n < 0 ? "-" : "") + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const $ = id => document.getElementById(id);
+
+  // ---------- Starting data (copied from the Claude Sheet "Budget Tracker") ----------
+  function seed() {
+    const t = "2026-11-17T00:00:00.000Z";
+    const cats = [["Income", null], ["Housing", 1400], ["Utilities", 200], ["Groceries", 450], ["Dining out", 150],
+      ["Transportation", 120], ["Health", 100], ["Shopping", 150], ["Entertainment", 100], ["Subscriptions", 50],
+      ["Savings", 1000], ["Other", 100]];
+    const tx = [["2026-11-01", "Paycheck", "Income", 2800], ["2026-11-01", "Rent", "Housing", 1400],
+      ["2026-11-03", "Supermarket", "Groceries", 86.4], ["2026-11-05", "Electric bill", "Utilities", 72.15],
+      ["2026-11-07", "Bus pass", "Transportation", 60], ["2026-11-09", "Dinner with friends", "Dining out", 48.5],
+      ["2026-11-12", "Streaming service", "Subscriptions", 15.99], ["2026-11-15", "Paycheck", "Income", 2800],
+      ["2026-11-15", "Transfer to savings", "Savings", 500]];
+    return {
+      version: 1,
+      categories: cats.map(([name, budget], i) => ({ id: "c" + i, name, budget, order: i, updatedAt: t })),
+      transactions: tx.map(([date, desc, category, amount], i) => ({ id: "t" + i, date, desc, category, amount, notes: "Example row", updatedAt: t }))
+    };
+  }
+
+  let data = JSON.parse(localStorage.getItem(LS.data) || "null") || seed();
+  let month = null; // "YYYY-MM" or "all"
+
+  const live = arr => arr.filter(x => !x.deleted);
+  const cats = () => live(data.categories).sort((a, b) => a.order - b.order);
+  const isIncome = name => name === "Income";
+
+  function save() {
+    localStorage.setItem(LS.data, JSON.stringify(data));
+    localStorage.setItem(LS.dirty, "1");
+    render();
+    scheduleSync();
+  }
+
+  // ---------- Rendering ----------
+  function monthsWithData() {
+    const s = new Set(live(data.transactions).map(t => t.date.slice(0, 7)));
+    s.add(new Date().toISOString().slice(0, 7));
+    return [...s].sort().reverse();
+  }
+  function renderMonths() {
+    const sel = $("month"), list = monthsWithData();
+    if (!month) {
+      const latest = live(data.transactions).map(t => t.date.slice(0, 7)).sort().pop();
+      month = latest || list[0];
+    }
+    sel.innerHTML = list.map(m => {
+      const label = new Date(m + "-01T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      return `<option value="${m}">${label}</option>`;
+    }).join("") + `<option value="all">All time</option>`;
+    sel.value = month;
+  }
+  function inMonth(t) { return month === "all" || t.date.startsWith(month); }
+
+  function render() {
+    renderMonths();
+    const tx = live(data.transactions).filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+    const income = tx.filter(t => isIncome(t.category)).reduce((s, t) => s + t.amount, 0);
+    const spent = tx.filter(t => !isIncome(t.category)).reduce((s, t) => s + t.amount, 0);
+    $("sumIncome").textContent = money(income);
+    $("sumSpent").textContent = money(spent);
+    $("sumLeft").textContent = money(income - spent);
+    $("sumLeft").className = "value" + (income - spent < 0 ? " neg" : "");
+
+    const spendCats = cats().filter(c => !isIncome(c.name));
+    let tb = 0, ts = 0;
+    $("catBody").innerHTML = spendCats.map(c => {
+      const s = tx.filter(t => t.category === c.name).reduce((a, t) => a + t.amount, 0);
+      const b = c.budget || 0; tb += b; ts += s;
+      const pct = b ? s / b : 0;
+      const cls = pct > 1 ? "over" : pct >= 0.9 ? "warn" : "";
+      return `<tr>
+        <td>${esc(c.name)}</td>
+        <td class="num"><input class="budget" type="number" step="1" min="0" value="${b}" data-cat="${c.id}" aria-label="Budget for ${esc(c.name)}"></td>
+        <td class="num">${money(s)}</td>
+        <td class="num ${b - s < 0 ? "neg" : ""}">${money(b - s)}</td>
+        <td class="num">${b ? Math.round(pct * 100) + "%" : ""}</td>
+        <td><div class="bar ${cls}"><span style="width:${Math.min(100, pct * 100)}%"></span></div></td>
+        <td><button class="link danger" data-delcat="${c.id}" title="Remove category">✕</button></td>
+      </tr>`;
+    }).join("");
+    $("catFoot").innerHTML = `<tr><td>Total</td><td class="num">${money(tb)}</td><td class="num">${money(ts)}</td>
+      <td class="num ${tb - ts < 0 ? "neg" : ""}">${money(tb - ts)}</td><td class="num">${tb ? Math.round(ts / tb * 100) + "%" : ""}</td><td></td><td></td></tr>`;
+
+    const catSel = $("addForm").category, cur = catSel.value;
+    catSel.innerHTML = cats().map(c => `<option>${esc(c.name)}</option>`).join("");
+    if (cur) catSel.value = cur;
+
+    $("txBody").innerHTML = tx.map(t => `<tr>
+      <td>${esc(t.date)}</td><td>${esc(t.desc)}</td><td><span class="chip">${esc(t.category)}</span></td>
+      <td class="num">${money(t.amount)}</td><td>${esc(t.notes)}</td>
+      <td><button class="link" data-edit="${t.id}">Edit</button><button class="link danger" data-del="${t.id}">Delete</button></td>
+    </tr>`).join("");
+    $("txEmpty").hidden = tx.length > 0;
+  }
+
+  // ---------- Editing ----------
+  let editing = null;
+  const form = $("addForm");
+  form.date.value = new Date().toISOString().slice(0, 10);
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const rec = { date: form.date.value, desc: form.desc.value.trim(), category: form.category.value,
+      amount: Math.round(parseFloat(form.amount.value) * 100) / 100, notes: form.notes.value.trim(), updatedAt: now() };
+    if (!rec.desc || !(rec.amount >= 0)) return;
+    if (editing) Object.assign(data.transactions.find(t => t.id === editing), rec);
+    else data.transactions.push({ id: uid(), ...rec });
+    editing = null; $("addBtn").textContent = "Add";
+    form.desc.value = ""; form.amount.value = ""; form.notes.value = "";
+    month = rec.date.slice(0, 7);
+    save(); form.desc.focus();
+  });
+  document.addEventListener("click", e => {
+    const el = e.target.closest("button"); if (!el) return;
+    if (el.dataset.del) {
+      const t = data.transactions.find(x => x.id === el.dataset.del);
+      if (confirm(`Delete "${t.desc}" (${money(t.amount)})?`)) { t.deleted = true; t.updatedAt = now(); save(); }
+    } else if (el.dataset.edit) {
+      const t = data.transactions.find(x => x.id === el.dataset.edit);
+      editing = t.id;
+      form.date.value = t.date; form.desc.value = t.desc; form.category.value = t.category;
+      form.amount.value = t.amount; form.notes.value = t.notes || "";
+      $("addBtn").textContent = "Save"; form.desc.focus();
+    } else if (el.dataset.delcat) {
+      const c = data.categories.find(x => x.id === el.dataset.delcat);
+      if (confirm(`Remove the category "${c.name}"? Its transactions stay.`)) { c.deleted = true; c.updatedAt = now(); save(); }
+    }
+  });
+  document.addEventListener("change", e => {
+    if (e.target.dataset.cat) {
+      const c = data.categories.find(x => x.id === e.target.dataset.cat);
+      c.budget = Math.max(0, parseFloat(e.target.value) || 0); c.updatedAt = now(); save();
+    }
+  });
+  $("month").addEventListener("change", e => { month = e.target.value; render(); });
+  $("addCatBtn").addEventListener("click", () => {
+    const name = (prompt("Name of the new category:") || "").trim();
+    if (!name) return;
+    if (cats().some(c => c.name.toLowerCase() === name.toLowerCase())) return alert("That category already exists.");
+    const budget = parseFloat(prompt(`Monthly budget for ${name}:`, "0")) || 0;
+    data.categories.push({ id: uid(), name, budget, order: Math.max(0, ...data.categories.map(c => c.order)) + 1, updatedAt: now() });
+    save();
+  });
+  $("exportBtn").addEventListener("click", () => {
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = [["Date", "Description", "Category", "Amount", "Notes"]]
+      .concat(live(data.transactions).sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, t.desc, t.category, t.amount, t.notes]));
+    const blob = new Blob([rows.map(r => r.map(q).join(",")).join("\n")], { type: "text/csv" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "transactions.csv" });
+    a.click(); URL.revokeObjectURL(a.href);
+  });
+
+  // ---------- Sync with a private gist ----------
+  const token = () => localStorage.getItem(LS.token);
+  function setStatus(kind, text) {
+    $("status").innerHTML = `<span class="dot ${kind}"></span><span>${esc(text)}</span>`;
+  }
+  async function gh(path, opts = {}) {
+    const res = await fetch("https://api.github.com" + path, {
+      ...opts,
+      headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token(), "Content-Type": "application/json", ...(opts.headers || {}) },
+      cache: "no-store"
+    });
+    if (!res.ok) {
+      const msg = res.status === 401 ? "token rejected" : res.status === 404 ? "gist not found" : "GitHub error " + res.status;
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+  async function findOrCreateGist() {
+    let id = localStorage.getItem(LS.gist);
+    if (id) return id;
+    for (let page = 1; page <= 10; page++) {
+      const list = await gh(`/gists?per_page=100&page=${page}`);
+      const hit = list.find(g => g.files && g.files[FILE]);
+      if (hit) { id = hit.id; break; }
+      if (list.length < 100) break;
+    }
+    if (!id) {
+      const g = await gh("/gists", { method: "POST", body: JSON.stringify({
+        description: "Budget Tracker data (private)", public: false,
+        files: { [FILE]: { content: JSON.stringify(data, null, 1) } } }) });
+      id = g.id;
+    }
+    localStorage.setItem(LS.gist, id);
+    return id;
+  }
+  async function readGist(id) {
+    const g = await gh("/gists/" + id);
+    const f = g.files[FILE];
+    if (!f) return null;
+    const text = f.truncated ? await (await fetch(f.raw_url, { cache: "no-store" })).text() : f.content;
+    return JSON.parse(text);
+  }
+  // Merge two copies record by record: for each id, the newest edit wins (deletions included).
+  function merge(a, b) {
+    const pick = (x, y) => {
+      const m = new Map();
+      for (const r of [...(x || []), ...(y || [])]) {
+        const cur = m.get(r.id);
+        if (!cur || (r.updatedAt || "") > (cur.updatedAt || "")) m.set(r.id, r);
+      }
+      return [...m.values()];
+    };
+    return { version: 1, categories: pick(a.categories, b.categories), transactions: pick(a.transactions, b.transactions) };
+  }
+
+  let syncing = false, again = false, timer = null;
+  function scheduleSync() { clearTimeout(timer); timer = setTimeout(sync, 1500); }
+  async function sync() {
+    if (!token()) { setStatus("", "Saved on this device · not synced"); return; }
+    if (syncing) { again = true; return; }
+    syncing = true; setStatus("busy", "Syncing…");
+    try {
+      const id = await findOrCreateGist();
+      const remote = await readGist(id);
+      const merged = remote ? merge(remote, data) : data;
+      const changedRemote = JSON.stringify(merged) !== JSON.stringify(remote);
+      const changedLocal = JSON.stringify(merged) !== JSON.stringify(data);
+      if (changedRemote) {
+        await gh("/gists/" + id, { method: "PATCH", body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(merged, null, 1) } } }) });
+      }
+      data = merged;
+      localStorage.setItem(LS.data, JSON.stringify(data));
+      localStorage.removeItem(LS.dirty);
+      localStorage.setItem(LS.synced, now());
+      if (changedLocal && !editing) render();
+      setStatus("ok", "Synced " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    } catch (err) {
+      setStatus("err", "Sync failed: " + err.message);
+    } finally {
+      syncing = false;
+      if (again) { again = false; sync(); }
+    }
+  }
+
+  // Settings dialog
+  const dlg = $("settings");
+  $("settingsBtn").addEventListener("click", () => {
+    $("tokenInput").value = token() || "";
+    $("gistInput").value = localStorage.getItem(LS.gist) || "";
+    $("settingsMsg").textContent = token() ? "This device is connected." : "This device is not connected yet.";
+    dlg.showModal();
+  });
+  $("saveSettings").addEventListener("click", () => {
+    const t = $("tokenInput").value.trim(), g = $("gistInput").value.trim();
+    if (t) localStorage.setItem(LS.token, t); else localStorage.removeItem(LS.token);
+    if (g) localStorage.setItem(LS.gist, g); else localStorage.removeItem(LS.gist);
+    sync();
+  });
+  $("disconnectBtn").addEventListener("click", () => {
+    if (!confirm("Remove the token from this browser? Your data stays in the gist.")) return;
+    [LS.token, LS.gist].forEach(k => localStorage.removeItem(k));
+    dlg.close(); setStatus("", "Saved on this device · not synced");
+  });
+  $("syncBtn").addEventListener("click", sync);
+
+  // Autosync: on open, when you come back to the tab, and every minute while open.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+  setInterval(() => { if (!document.hidden) sync(); }, 60000);
+
+  render();
+  sync();
+})();
+</script>
+</body>
+</html>
