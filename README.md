@@ -1,23 +1,31 @@
 # Budget Tracker
 
-A one-page budget tracker that runs on GitHub Pages.
+A one-page budget and expense tracker that runs on GitHub Pages.
 
-- Monthly summary: income, spending and what's left.
-- Spending by category, with budgets you can change.
-- Add, edit and delete transactions, and export them to CSV.
+- Budget per category, grouped into Essentials, Lifestyle, and Savings & other.
+- Expenses and income you can edit in place. Every total updates by itself.
+- Savings goal progress and a month wrap-up.
+- **Receipts:** attach a photo or screenshot to any expense as proof. If the receipt has a QR code, the amount, date and shop are filled in for you where the code includes them. Supported: Saudi ZATCA e-invoices, receipt links with an amount, and plain text with a total.
 
 ## Where your data lives
 
-This repository holds **code only**. Your budget is saved in two places:
+This repository holds **code only**.
 
-1. In the browser you're using, so the page works offline.
-2. In a **private gist** on your GitHub account (`budget-tracker.json`), so every device stays in sync.
+| What | Where |
+|---|---|
+| Budget, expenses, income | This browser, plus a **private gist** (`budget-tracker.json`) |
+| Receipt photos | This browser, plus the **private repo** `budget-receipts` |
 
-## Connect a device
+## Connect a device (once per device)
 
-1. Create a token at <https://github.com/settings/tokens/new?scopes=gist&description=Budget%20Tracker> with only the **gist** scope.
-2. Open the site, click **Settings**, paste the token, then click **Save & sync**.
+1. Make a fine-grained token at <https://github.com/settings/personal-access-tokens/new>:
+   - Repository access: **Only select repositories** → `budget-receipts`
+   - Repository permissions → **Contents: Read and write**
+   - Account permissions → **Gists: Read and write**
+2. Open the site, click ⚙, paste the token, then click **Save & sync**.
 
-The first device creates the gist. Other devices find it on their own.
 Sync runs when you make a change, when you return to the tab, and once a minute while the page is open.
-If two devices change things at once, the newest edit to each transaction or category wins.
+
+## Third-party code
+
+`vendor/jsQR.js` is [jsQR 1.4.0](https://github.com/cozmo/jsQR) (Apache-2.0, see `vendor/jsQR-LICENSE.txt`), used to read QR codes in browsers without built-in QR support. It is loaded only when a receipt photo is added.

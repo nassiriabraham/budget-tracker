@@ -130,7 +130,7 @@
   .day { font-size: 12px; font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: .05em; padding: 12px 18px 4px;
     display: flex; justify-content: space-between; border-top: 1px solid var(--line); }
   .day span:last-child { text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-  .erow { display: grid; grid-template-columns: 28px minmax(0, 1fr) 150px 106px 36px; gap: 6px; align-items: center; padding: 2px 8px 2px 14px; border-radius: 10px; margin: 0 4px; }
+  .erow { display: grid; grid-template-columns: 28px minmax(0, 1fr) 150px 106px 34px 36px; gap: 6px; align-items: center; padding: 2px 8px 2px 14px; border-radius: 10px; margin: 0 4px; }
   .erow:hover { background: var(--raised); }
   .erow .ic { font-size: 18px; text-align: center; }
   .erow .date-cell { grid-column: 2 / 3; grid-row: 2; width: auto; justify-self: start; font-size: 12px; color: var(--ink-2);
@@ -146,6 +146,9 @@
     .erow input[data-field=amount] { grid-column: 3; grid-row: 1; }
     .erow .del { grid-column: 4; grid-row: 1; }
     .erow .date-cell { grid-column: 3 / 5; grid-row: 2; justify-self: end; margin-top: 0; }
+    .erow .rcpt { grid-column: 1; grid-row: 2; width: 26px; }
+    .add .more { grid-template-columns: 1fr 1fr; }
+    .add .more .rcpt-btn { grid-column: 1 / -1; }
     .irow { grid-template-columns: 112px minmax(0, 1fr) 90px 32px; }
     .brow { grid-template-columns: 22px minmax(0, 1fr) 82px 72px 30px; gap: 4px; padding-left: 6px; }
     .brow .cell { font-size: 14px; padding: 7px 4px; }
@@ -179,6 +182,31 @@
     .fab { display: block; position: fixed; left: 12px; right: 12px; bottom: 14px; z-index: 9; height: 54px; border-radius: 16px; font-size: 17px;
       box-shadow: 0 6px 20px rgba(37,125,224,.4); }
   }
+
+  /* Receipts */
+  .add .more { grid-template-columns: minmax(0, 1fr) 150px auto; }
+  .rcpt-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 10px;
+    border: 1px dashed var(--accent); color: var(--accent); font-weight: 600; cursor: pointer; white-space: nowrap; background: var(--accent-soft); }
+  .rcpt-btn:hover { filter: brightness(1.05); }
+  .draft { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; background: var(--raised); }
+  .draft[hidden] { display: none; }
+  .draft img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; }
+  .draft div { flex: 1; min-width: 0; font-size: 13px; }
+  .draft div b { display: block; font-size: 14px; }
+  .draft .qr-ok { color: var(--good-text); }
+  .rcpt { width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 16px; opacity: .3; }
+  .rcpt.has { opacity: 1; background: var(--good-soft); }
+  .erow:hover .rcpt, .rcpt:focus { opacity: 1; }
+  .rcpt:hover { background: var(--accent-soft); }
+  @media (hover: none) { .rcpt { opacity: .7; } }
+  .viewer { padding: 0; max-width: 640px; }
+  .viewer-head, .viewer-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; }
+  .viewer-foot { border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .viewer-body { padding: 0 16px 12px; }
+  .viewer-img { background: var(--raised); border-radius: 12px; min-height: 160px; display: grid; place-items: center; overflow: hidden; color: var(--ink-2); }
+  .viewer-img img { max-width: 100%; max-height: 60vh; display: block; }
+  .viewer-info { font-size: 13px; color: var(--ink-2); margin-top: 10px; overflow-wrap: anywhere; }
+  .proof { font-weight: 500; color: var(--ink-2); }
 
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface);
     padding: 10px 10px 10px 16px; border-radius: 12px; display: flex; gap: 12px; align-items: center; z-index: 20; max-width: calc(100% - 24px);
@@ -245,7 +273,11 @@
         <div class="more">
           <select name="category" required aria-label="Category"></select>
           <input type="date" name="date" required aria-label="Date">
+          <label class="rcpt-btn" title="Take a photo or pick a screenshot of the receipt. A QR code on it fills in the details.">
+            📷 Receipt<input type="file" accept="image/*" id="draftInput" hidden>
+          </label>
         </div>
+        <div class="draft" id="draft" hidden></div>
       </form>
       <div id="expList"></div>
       <div class="totals"><span id="expCount">Total spent</span><span id="expTotal"></span></div>
@@ -278,14 +310,37 @@
 
 <button class="btn-primary fab" id="fab">+ Add expense</button>
 
+<input type="file" accept="image/*" id="attachInput" hidden>
+
+<dialog id="viewer" class="viewer">
+  <div class="viewer-head"><b id="viewerTitle">Receipt</b><button class="icon-btn" id="viewerClose" aria-label="Close">✕</button></div>
+  <div class="viewer-body"><div id="viewerImg" class="viewer-img"></div><div id="viewerInfo" class="viewer-info"></div></div>
+  <div class="viewer-foot">
+    <button class="link" style="color:var(--bad-text)" id="viewerRemove">Remove receipt</button>
+    <span style="display:flex;gap:8px"><button class="btn" id="viewerReplace">Replace</button><button class="btn" id="viewerDownload">Download</button></span>
+  </div>
+</dialog>
+
 <dialog id="settings">
   <form method="dialog">
     <h3 style="margin-top:0">Sync with GitHub</h3>
-    <p>Your budget is saved to a <b>private gist</b> on your GitHub account, so it syncs across all your devices and is backed up.
-      Create a token at <a href="https://github.com/settings/tokens/new?scopes=gist&description=Budget%20Tracker" target="_blank" rel="noopener">github.com/settings/tokens</a>
-      with only the <b>gist</b> scope, and paste it below. The token stays in this browser only.</p>
+    <p>Your budget is saved to a <b>private gist</b>, and receipt photos to your <b>private budget-receipts repo</b>, so both sync across your devices and are backed up.
+      The token stays in this browser only.</p>
+    <details open>
+      <summary><b>How to make a token</b> (once, about 2 minutes)</summary>
+      <ol style="color:var(--ink-2);padding-left:20px;margin:8px 0">
+        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>.</li>
+        <li>Name it <i>Budget Tracker</i> and pick an expiry date.</li>
+        <li><b>Repository access:</b> choose <i>Only select repositories</i> → <i>budget-receipts</i>.</li>
+        <li><b>Repository permissions → Contents:</b> <i>Read and write</i>.</li>
+        <li><b>Account permissions → Gists:</b> <i>Read and write</i>.</li>
+        <li>Click <i>Generate token</i>, copy it, and paste it below.</li>
+      </ol>
+    </details>
     <label for="tokenInput">GitHub token</label>
-    <input id="tokenInput" type="password" placeholder="ghp_…" autocomplete="off">
+    <input id="tokenInput" type="password" placeholder="github_pat_…" autocomplete="off">
+    <label for="repoInput">Receipts repo</label>
+    <input id="repoInput" placeholder="budget-receipts">
     <label for="gistInput">Gist ID <span style="font-weight:400;color:var(--ink-2)">(leave empty to find or create it)</span></label>
     <input id="gistInput" placeholder="found automatically">
     <p id="settingsMsg"></p>
@@ -300,7 +355,8 @@
 (() => {
   "use strict";
   const FILE = "budget-tracker.json";
-  const LS = { data: "bt.data", token: "bt.token", gist: "bt.gist", synced: "bt.syncedAt", dirty: "bt.dirty", lastCat: "bt.lastCat" };
+  const LS = { data: "bt.data", token: "bt.token", gist: "bt.gist", synced: "bt.syncedAt", dirty: "bt.dirty", lastCat: "bt.lastCat",
+    pending: "bt.pendingReceipts", repo: "bt.receiptRepo", login: "bt.login" };
   const INCOME = "Income", SAVINGS = "Savings";
   const now = () => new Date().toISOString();
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -500,12 +556,16 @@
         <input class="cell" value="${esc(t.desc)}" data-tx="${t.id}" data-field="desc" aria-label="What">
         <select class="cell" data-tx="${t.id}" data-field="category" aria-label="Category">${categoryOptions(R.cats, t.category)}</select>
         <input class="cell money" inputmode="decimal" value="${money(t.amount)}" data-tx="${t.id}" data-field="amount" aria-label="Amount">
+        <button class="rcpt ${t.receipt ? "has" : ""}" data-receipt="${t.id}" aria-label="${t.receipt ? "View receipt for" : "Attach a receipt to"} ${esc(t.desc)}"
+          title="${t.receipt ? "View receipt" : "Attach receipt"}">${t.receipt ? "🧾" : "📎"}</button>
         <button class="del" data-deltx="${t.id}" aria-label="Delete ${esc(t.desc)}" title="Delete">✕</button>
         <input class="cell date-cell" type="date" value="${t.date}" data-tx="${t.id}" data-field="date" aria-label="Date of ${esc(t.desc)}">
       </div>`;
     }
     $("expList").innerHTML = html || `<div class="empty">No expenses in ${monthName(month)} yet. Add your first one above.</div>`;
-    $("expCount").textContent = `Total spent · ${list.length} expense${list.length === 1 ? "" : "s"}`;
+    const proven = list.filter(t => t.receipt).length;
+    $("expCount").innerHTML = `Total spent · ${list.length} expense${list.length === 1 ? "" : "s"}` +
+      (list.length ? ` <span class="proof">· 🧾 ${proven} with receipt${proven === 1 ? "" : "s"}</span>` : "");
     setNum("expTotal", money(R.spent));
   }
 
@@ -560,6 +620,7 @@
     month = rec.date.slice(0, 7);
     justAdded = rec.id;
     form.desc.value = ""; form.amount.value = "";
+    if (form.id === "addExpense" && draft) { const d = draft; clearDraft(); attachReceipt(rec, d.blob, d.qr); }
     save();
     // Peak-end: a small, encouraging moment after every entry
     if (category === INCOME) toast(`💵 Added ${money(rec.amount)} income.`);
@@ -674,6 +735,251 @@
     return { version: 1, categories: pick(a.categories, b.categories), transactions: pick(a.transactions, b.transactions) };
   }
 
+  // ---------- Receipts ----------
+  // Photos live in this browser (IndexedDB) and are backed up to the private receipts repo when sync is on.
+  const RDB = (() => {
+    let p;
+    const open = () => p || (p = new Promise((res, rej) => {
+      const r = indexedDB.open("bt-receipts", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("files");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+    const run = async (mode, fn) => {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t = db.transaction("files", mode), req = fn(t.objectStore("files"));
+        t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error);
+      });
+    };
+    return { get: k => run("readonly", s => s.get(k)), put: (k, v) => run("readwrite", s => s.put(v, k)) };
+  })();
+  const pendingList = () => JSON.parse(localStorage.getItem(LS.pending) || "[]");
+  const setPending = a => localStorage.setItem(LS.pending, JSON.stringify([...new Set(a)]));
+  const repoName = () => localStorage.getItem(LS.repo) || "budget-receipts";
+
+  function loadImage(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => res(img); img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That file isn't an image we can read.")); };
+      img.src = url;
+    });
+  }
+  function toCanvas(img, max) {
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+  // Keep receipts small: about 1600px on the long side, JPEG.
+  const shrink = img => new Promise(res => toCanvas(img, 1600).toBlob(res, "image/jpeg", 0.8));
+
+  let jsqrLoading = null;
+  const loadJsQR = () => window.jsQR ? Promise.resolve() : (jsqrLoading = jsqrLoading || new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = "vendor/jsQR.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s);
+  }));
+  async function readQR(img) {
+    if ("BarcodeDetector" in window) {
+      try { const r = await new BarcodeDetector({ formats: ["qr_code"] }).detect(img); if (r[0]) return r[0].rawValue; } catch (_) { /* fall back */ }
+    }
+    try { await loadJsQR(); } catch (_) { return null; }
+    const big = Math.max(img.naturalWidth, img.naturalHeight);
+    for (const max of [1000, 1800, 2600]) {
+      const c = toCanvas(img, max), d = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+      const q = window.jsQR(d.data, c.width, c.height, { inversionAttempts: "attemptBoth" });
+      if (q && q.data) return q.data;
+      if (big <= max) break;
+    }
+    return null;
+  }
+
+  // Turn what a receipt's QR code says into amount / date / shop, where we can.
+  function parseQR(text) {
+    const out = {};
+    const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + "T12:00:00")) ? s : undefined;
+    // Saudi e-invoice (ZATCA): base64 TLV with seller, VAT no., time, total, VAT
+    if (/^[A-Za-z0-9+/]+=*$/.test(text) && text.length >= 24) {
+      try {
+        const b = Uint8Array.from(atob(text), c => c.charCodeAt(0)), f = {};
+        let i = 0;
+        while (i + 2 <= b.length) { const tag = b[i], len = b[i + 1]; f[tag] = new TextDecoder().decode(b.slice(i + 2, i + 2 + len)); i += 2 + len; }
+        if (i === b.length && f[1] && f[4] && !isNaN(parseFloat(f[4]))) {
+          return { seller: f[1], amount: parseFloat(f[4]), date: f[3] ? validDate(f[3].slice(0, 10)) : undefined, kind: "e-invoice" };
+        }
+      } catch (_) { /* not TLV */ }
+    }
+    let params = null;
+    try { const u = new URL(text); params = u.searchParams; out.url = u.href; out.seller = u.hostname.replace(/^www\./, ""); }
+    catch (_) { if (/^[\w.]+=[^&]*(&[\w.]+=[^&]*)+$/.test(text)) params = new URLSearchParams(text); }
+    if (params) {
+      for (const k of ["s", "sum", "total", "amount", "amt", "totalAmount", "price"]) {
+        const v = params.get(k); if (v && !isNaN(parseFloat(v))) { out.amount = parseFloat(v); break; }
+      }
+      const t = params.get("t") || params.get("date");
+      const m = t && t.match(/^(\d{4})-?(\d{2})-?(\d{2})/); if (m) out.date = validDate(`${m[1]}-${m[2]}-${m[3]}`);
+    }
+    if (out.amount == null) {
+      const m = text.match(/(?:total|amount|sum|ttc|montant|importe|betrag|المجموع|الإجمالي)\D{0,12}(\d+(?:[.,]\d{1,2})?)/i);
+      if (m) out.amount = parseFloat(m[1].replace(",", "."));
+    }
+    if (!out.date) {
+      let m = text.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (m) out.date = validDate(`${m[1]}-${m[2]}-${m[3]}`);
+      else if ((m = text.match(/\b(\d{2})[./](\d{2})[./](\d{4})\b/))) out.date = validDate(`${m[3]}-${m[2]}-${m[1]}`);
+    }
+    return out;
+  }
+
+  async function processFile(file) {
+    const img = await loadImage(file);
+    const [blob, qr] = await Promise.all([shrink(img), readQR(img)]);
+    URL.revokeObjectURL(img.src);
+    return { blob, qr, info: qr ? parseQR(qr) : null };
+  }
+
+  async function attachReceipt(t, blob, qr) {
+    const path = `receipts/${t.date.slice(0, 7)}/${t.id}-${Date.now().toString(36)}.jpg`;
+    await RDB.put(path, blob);
+    t.receipt = { path, addedAt: now() };
+    if (qr) t.qr = qr.slice(0, 1000);
+    touch(t);
+    setPending([...pendingList(), path]);
+    save();
+  }
+
+  // Draft receipt on the add form
+  let draft = null;
+  function clearDraft() { if (draft && draft.url) URL.revokeObjectURL(draft.url); draft = null; $("draft").hidden = true; $("draft").innerHTML = ""; }
+  $("draftInput").addEventListener("change", async e => {
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    const box = $("draft"); box.hidden = false; box.innerHTML = `<div><b>Reading receipt…</b>Looking for a QR code.</div>`;
+    try {
+      const r = await processFile(file);
+      clearDraft();
+      draft = { blob: r.blob, qr: r.qr, url: URL.createObjectURL(r.blob) };
+      const f = $("addExpense"), filled = [];
+      if (r.info) {
+        if (r.info.amount != null && !f.amount.value) { f.amount.value = r.info.amount.toFixed(2); filled.push(money(r.info.amount)); }
+        if (r.info.date) { f.date.value = r.info.date; filled.push(new Date(r.info.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })); }
+        if (r.info.seller && !f.desc.value) { f.desc.value = r.info.seller; filled.push(r.info.seller); }
+      }
+      const msg = !r.qr ? "Photo attached as proof. No QR code found, so fill in the details yourself."
+        : filled.length ? `<span class="qr-ok">✓ Read from the QR code: ${esc(filled.join(" · "))}</span>. Check it, then add.`
+        : "QR code found, but it had no amount in it. It's saved with the receipt.";
+      box.hidden = false;
+      box.innerHTML = `<img src="${draft.url}" alt="Receipt photo"><div><b>🧾 Receipt attached</b>${msg}</div>
+        <button type="button" class="del" style="opacity:1" id="draftClear" aria-label="Remove receipt">✕</button>`;
+      $("draftClear").onclick = clearDraft;
+      (f.amount.value ? f.desc : f.amount).focus();
+    } catch (err) {
+      clearDraft(); toast(err.message || "Couldn't read that image.");
+    }
+  });
+
+  // Attach to an existing expense
+  let attachTarget = null;
+  $("attachInput").addEventListener("change", async e => {
+    const file = e.target.files[0]; e.target.value = "";
+    const t = data.transactions.find(x => x.id === attachTarget);
+    if (!file || !t) return;
+    try {
+      toast("Reading receipt…");
+      const r = await processFile(file);
+      await attachReceipt(t, r.blob, r.qr);
+      justAdded = t.id; render();
+      const hint = r.info && r.info.amount != null && Math.abs(r.info.amount - t.amount) > 0.009
+        ? ` Note: the QR code says ${money(r.info.amount)}, but this expense is ${money(t.amount)}.` : "";
+      toast(`🧾 Receipt attached to “${t.desc}”.${hint}`);
+      if (viewer.open) openViewer(t.id);
+    } catch (err) { toast(err.message || "Couldn't read that image."); }
+  });
+
+  async function receiptBlob(path) {
+    const local = await RDB.get(path);
+    if (local) return local;
+    if (!token()) return null;
+    const login = await ghLogin();
+    const res = await fetch(`https://api.github.com/repos/${login}/${repoName()}/contents/${path}`,
+      { headers: { Accept: "application/vnd.github.raw+json", Authorization: "Bearer " + token() }, cache: "no-store" });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    await RDB.put(path, blob);
+    return blob;
+  }
+
+  const viewer = $("viewer");
+  let viewing = null, viewUrl = null;
+  async function openViewer(id) {
+    const t = data.transactions.find(x => x.id === id);
+    viewing = id;
+    $("viewerTitle").textContent = `Receipt · ${t.desc} · ${money(t.amount)}`;
+    $("viewerImg").innerHTML = "Loading…";
+    let info = `Added ${new Date(t.receipt.addedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`;
+    if (pendingList().includes(t.receipt.path)) info += token() ? " Backing up to GitHub…" : " Saved on this device only. Connect GitHub in Settings to back it up.";
+    if (t.qr) {
+      const p = parseQR(t.qr);
+      info += `<br><b>QR code:</b> ` + (p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)}</a>` : esc(t.qr.slice(0, 300)));
+      if (p.amount != null) info += `<br><b>Amount on receipt:</b> ${money(p.amount)}` + (Math.abs(p.amount - t.amount) > 0.009 ? ` <span style="color:var(--bad-text)">(doesn't match ${money(t.amount)})</span>` : " ✓ matches");
+    }
+    $("viewerInfo").innerHTML = info;
+    if (!viewer.open) viewer.showModal();
+    const blob = await receiptBlob(t.receipt.path).catch(() => null);
+    if (viewing !== id) return;
+    if (viewUrl) URL.revokeObjectURL(viewUrl);
+    viewUrl = blob ? URL.createObjectURL(blob) : null;
+    $("viewerImg").innerHTML = blob ? `<img src="${viewUrl}" alt="Receipt for ${esc(t.desc)}">`
+      : `<p style="padding:20px;text-align:center">This photo was added on another device and isn't backed up yet,<br>or this device isn't connected to GitHub.</p>`;
+  }
+  $("viewerClose").onclick = () => viewer.close();
+  viewer.addEventListener("close", () => { viewing = null; if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = null; } });
+  $("viewerReplace").onclick = () => { attachTarget = viewing; $("attachInput").click(); };
+  $("viewerDownload").onclick = () => {
+    if (!viewUrl) return toast("The photo isn't loaded.");
+    const t = data.transactions.find(x => x.id === viewing);
+    const a = Object.assign(document.createElement("a"), { href: viewUrl, download: `receipt-${t.date}-${t.desc.replace(/[^\w-]+/g, "_")}.jpg` });
+    a.click();
+  };
+  $("viewerRemove").onclick = () => {
+    const t = data.transactions.find(x => x.id === viewing), old = t.receipt;
+    t.receipt = null; touch(t); viewer.close(); save();
+    toast(`Receipt removed from “${t.desc}”.`, () => { t.receipt = old; touch(t); save(); });
+  };
+  document.addEventListener("click", e => {
+    const b = e.target.closest("button[data-receipt]"); if (!b) return;
+    const t = data.transactions.find(x => x.id === b.dataset.receipt);
+    if (t.receipt) openViewer(t.id); else { attachTarget = t.id; $("attachInput").click(); }
+  });
+
+  // Back up photos that are only on this device
+  async function ghLogin() {
+    let l = localStorage.getItem(LS.login);
+    if (!l) { l = (await gh("/user")).login; localStorage.setItem(LS.login, l); }
+    return l;
+  }
+  const blobToBase64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
+  async function uploadPending() {
+    const list = pendingList();
+    if (!list.length) return 0;
+    const login = await ghLogin();
+    let done = 0;
+    for (const path of list) {
+      const blob = await RDB.get(path);
+      if (blob) {
+        const res = await fetch(`https://api.github.com/repos/${login}/${repoName()}/contents/${path}`, {
+          method: "PUT", cache: "no-store",
+          headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+          body: JSON.stringify({ message: "Add receipt " + path.split("/").pop(), content: await blobToBase64(blob) })
+        });
+        // 422 means the file is already there
+        if (!res.ok && res.status !== 422) throw new Error(res.status === 404 ? `receipts repo "${repoName()}" not found or token can't reach it` : "receipt upload error " + res.status);
+      }
+      setPending(pendingList().filter(p => p !== path)); done++;
+    }
+    return done;
+  }
+
   let syncing = false, again = false, timer = null;
   function scheduleSync() { clearTimeout(timer); timer = setTimeout(sync, 1500); }
   async function sync() {
@@ -694,6 +1000,8 @@
       localStorage.removeItem(LS.dirty);
       localStorage.setItem(LS.synced, now());
       if (changedLocal && !(document.activeElement && document.activeElement.classList.contains("cell"))) render();
+      try { await uploadPending(); }
+      catch (e) { setStatus("err", "Data synced · receipts: " + e.message); return; }
       setStatus("ok", "Synced " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     } catch (err) {
       setStatus("err", "Sync failed: " + err.message);
@@ -707,6 +1015,7 @@
   $("settingsBtn").addEventListener("click", () => {
     $("tokenInput").value = token() || "";
     $("gistInput").value = localStorage.getItem(LS.gist) || "";
+    $("repoInput").value = localStorage.getItem(LS.repo) || "";
     $("settingsMsg").textContent = token() ? "This device is connected." : "This device is not connected yet, so your data is only in this browser.";
     dlg.showModal();
   });
@@ -714,11 +1023,14 @@
     const t = $("tokenInput").value.trim(), g = $("gistInput").value.trim();
     if (t) localStorage.setItem(LS.token, t); else localStorage.removeItem(LS.token);
     if (g) localStorage.setItem(LS.gist, g); else localStorage.removeItem(LS.gist);
+    const rp = $("repoInput").value.trim();
+    if (rp) localStorage.setItem(LS.repo, rp); else localStorage.removeItem(LS.repo);
+    localStorage.removeItem(LS.login);
     sync();
   });
   $("disconnectBtn").addEventListener("click", () => {
     if (!confirm("Remove the token from this browser? Your data stays in the gist.")) return;
-    [LS.token, LS.gist].forEach(k => localStorage.removeItem(k));
+    [LS.token, LS.gist, LS.login].forEach(k => localStorage.removeItem(k));
     dlg.close(); setStatus("", "Saved on this device · not synced");
   });
   $("status").addEventListener("click", () => token() ? sync() : $("settingsBtn").click());
