@@ -2,9 +2,9 @@
 
 A one-page budget and expense tracker that runs on GitHub Pages.
 
-- Budget per category, grouped into Essentials, Lifestyle, and Savings & other.
-- Expenses and income you can edit in place. Every total updates by itself.
-- Savings goal progress and a month wrap-up.
+- One number up top: how much you can still spend this month.
+- One row per category with a bar, so budget and spending are in one place. Tap a category to see its expenses or change its budget.
+- A big **Add expense** button: amount, category, done. Tap any expense to edit or delete it.
 - **Receipts:** attach a photo or screenshot to any expense as proof. If the receipt has a QR code, the amount, date and shop are filled in for you where the code includes them. Supported: Saudi ZATCA e-invoices, receipt links with an amount, and plain text with a total.
 
 ## Install on your phone
