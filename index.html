@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>My Budget</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#257de0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   :root {
     color-scheme: light;
@@ -43,6 +51,11 @@
   .sync:hover { background: var(--raised); }
   .sync .d { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
   .sync .d.ok { background: var(--good); } .sync .d.busy { background: var(--warning); } .sync .d.err { background: var(--critical); }
+  .install-btn { height: 40px; padding: 0 14px; white-space: nowrap; }
+  .install-btn[hidden] { display: none; }
+  .install-box { background: var(--raised); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+  .install-box ol { margin: 6px 0 0; padding-left: 20px; color: var(--ink-2); }
+  @media (display-mode: standalone) { .install-box { display: none; } }
   .icon-btn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font-size: 18px; }
   .icon-btn:hover { border-color: var(--accent); }
 
@@ -232,6 +245,7 @@
   </div>
   <div class="hdr-right">
     <button class="sync" id="status" title="Sync now"><span class="d"></span><span>Not synced</span></button>
+    <button class="btn-primary install-btn" id="installBtn" hidden title="Add My Budget to your home screen as an app">⬇ Install app</button>
     <button class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings">⚙</button>
   </div>
 </header>
@@ -323,6 +337,14 @@
 
 <dialog id="settings">
   <form method="dialog">
+    <div class="install-box">
+      <b>📱 Install on your phone</b>
+      <ol>
+        <li><b>iPhone (Safari):</b> tap Share <span aria-hidden="true">⬆</span> → <i>Add to Home Screen</i> → <i>Add</i>.</li>
+        <li><b>Android (Chrome):</b> tap <i>Install app</i> at the top, or menu ⋮ → <i>Add to Home screen</i> → <i>Install</i>.</li>
+        <li>Open the new <b>Budget</b> icon, tap ⚙ and paste your token once. The app keeps its own copy, then syncs everything from GitHub.</li>
+      </ol>
+    </div>
     <h3 style="margin-top:0">Sync with GitHub</h3>
     <p>Your budget is saved to a <b>private gist</b>, and receipt photos to your <b>private budget-receipts repo</b>, so both sync across your devices and are backed up.
       The token stays in this browser only.</p>
@@ -1034,6 +1056,21 @@
     dlg.close(); setStatus("", "Saved on this device · not synced");
   });
   $("status").addEventListener("click", () => token() ? sync() : $("settingsBtn").click());
+
+  // ---------- Install as an app ----------
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* app still works without offline mode */ });
+  }
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; $("installBtn").hidden = false; });
+  $("installBtn").addEventListener("click", async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    installPrompt = null; $("installBtn").hidden = true;
+    if (outcome === "accepted") toast("📱 Installed. Open “Budget” from your home screen.");
+  });
+  window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
 

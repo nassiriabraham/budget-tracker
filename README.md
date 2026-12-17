@@ -7,6 +7,14 @@ A one-page budget and expense tracker that runs on GitHub Pages.
 - Savings goal progress and a month wrap-up.
 - **Receipts:** attach a photo or screenshot to any expense as proof. If the receipt has a QR code, the amount, date and shop are filled in for you where the code includes them. Supported: Saudi ZATCA e-invoices, receipt links with an amount, and plain text with a total.
 
+## Install on your phone
+
+- **iPhone (Safari):** Share → *Add to Home Screen* → *Add*.
+- **Android (Chrome):** tap *Install app* at the top of the page, or menu ⋮ → *Add to Home screen*.
+
+The installed app opens full screen and works offline (changes sync when you're back online).
+It keeps its own storage, separate from the browser, so open ⚙ in the app and paste your token once.
+
 ## Where your data lives
 
 This repository holds **code only**.
