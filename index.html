@@ -63,6 +63,9 @@
   .meter span { display: block; height: 100%; border-radius: 6px; background: var(--good); transition: width .4s ease; }
   .hero.warn .meter span { background: var(--warning); }
   .hero.over .meter span { background: var(--critical); }
+  .short { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: var(--critical-soft); color: var(--bad-text); font-size: 14px; }
+  .short[hidden] { display: none; }
+  .avail { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink-2); margin: 4px 0 6px; }
   .hero .caption { color: var(--ink-2); font-size: 14px; margin-top: 8px; }
 
   /* Category list: budget and spending in one row */
@@ -195,6 +198,7 @@
     <div class="value" id="heroValue"></div>
     <div class="meter"><span id="heroMeter"></span></div>
     <div class="caption" id="heroCaption"></div>
+    <div class="short" id="heroWarn" hidden></div>
   </section>
 
   <div class="card" id="cats"></div>
@@ -325,7 +329,9 @@
   const round2 = n => Math.round(n * 100) / 100;
   const parseMoney = s => parseFloat(String(s).replace(/[$,\s]/g, ""));
 
-  const ICONS = { Housing: "🏠", Utilities: "💡", Groceries: "🛒", "Dining out": "🍽️", Transportation: "🚌", Health: "🩺",
+  const ICONS = { Rent: "🏠", "School fees": "🎒", Tuition: "📚", Food: "🍲", "Groceries & meat": "🥩", Guard: "💂", Petrol: "⛽",
+    "Car maintenance": "🔧", "Eating out": "🍽️", "Rubbish collection": "🗑️", Electricity: "💡", Water: "🚰",
+    Housing: "🏠", Utilities: "💡", Groceries: "🛒", "Dining out": "🍽️", Transportation: "🚌", Health: "🩺",
     Shopping: "🛍️", Entertainment: "🎬", "Maid Salary": "🧹", Subscriptions: "📺", Savings: "🐷", Other: "📦", Income: "💵" };
   const icon = name => ICONS[name] || "🏷️";
 
@@ -382,6 +388,32 @@
     localStorage.setItem(LS.dirty, "1");
   })();
 
+  // One-time switch asked for on 2026-12-17: use the family's normal month from budget.docx.
+  // $1,200 is the money the family has each month. Runs once per data set: the new categories carry fixed ids.
+  (() => {
+    if (data.categories.some(c => c.id === "p-food")) return;
+    const byId = id => data.categories.find(c => c.id === id);
+    const plan = [ // [id, name, budget] in the order of the document
+      ["c1", "Rent", 240], ["p-school", "School fees", 400], ["p-tuition", "Tuition", 300], ["p-food", "Food", 300],
+      ["c3", "Groceries & meat", 150], ["p-guard", "Guard", 5], ["c8", "Maid Salary", 200], ["c5", "Petrol", 120],
+      ["p-car", "Car maintenance", 50], ["c4", "Eating out", 100], ["c6", "Health", 200], ["p-rubbish", "Rubbish collection", 5],
+      ["c2", "Electricity", 50], ["p-water", "Water", 80]];
+    const t = now();
+    plan.forEach(([id, name, budget], i) => {
+      let c = byId(id);
+      if (!c) { c = { id }; data.categories.push(c); }
+      if (c.name && c.name !== name) data.transactions.filter(x => x.category === c.name).forEach(x => { x.category = name; x.updatedAt = t; });
+      Object.assign(c, { name, budget, order: i + 1, deleted: false, updatedAt: t });
+    });
+    // Not in the document: removed, and they can be restored in Settings
+    ["c7", "c9", "c10", "c11"].forEach(id => { const c = byId(id); if (c) { c.deleted = true; c.updatedAt = t; } });
+    const inc = data.categories.find(c => c.name === INCOME);
+    if (inc) { inc.budget = 1200; inc.updatedAt = t; }
+    localStorage.removeItem(LS.lastCat);
+    localStorage.setItem(LS.data, JSON.stringify(data));
+    localStorage.setItem(LS.dirty, "1");
+  })();
+
   function compute(m) {
     const inMonth = live(data.transactions).filter(t => t.date.startsWith(m));
     const incomes = inMonth.filter(t => t.category === INCOME);
@@ -419,7 +451,11 @@
   function render() {
     $("monthLabel").textContent = monthName(month);
     const R = compute(month);
-    const left = R.budget - R.spent, used = R.budget ? R.spent / R.budget : 0;
+    // You can't spend more than comes in: what was received this month, or the usual monthly money until then
+    const usual = (data.categories.find(c => c.name === INCOME && !c.deleted) || {}).budget || 0;
+    const have = R.income || usual;
+    const spendable = have ? Math.min(R.budget, have) : R.budget;
+    const left = spendable - R.spent, used = spendable ? R.spent / spendable : 0;
     const cur = todayISO().slice(0, 7);
 
     const hero = $("hero");
@@ -428,7 +464,7 @@
     $("heroLabel").textContent = left < 0 ? "Over budget by" : "Left to spend";
     setNum("heroValue", money(Math.abs(left)));
     $("heroMeter").style.width = Math.min(100, used * 100) + "%";
-    let cap = `${money(R.spent)} of ${money(R.budget)} spent`;
+    let cap = `${money(R.spent)} of ${money(spendable)} spent`;
     if (month === cur) {
       const d = +todayISO().slice(8, 10), dim = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
       cap += ` · ${dim - d + 1} day${dim - d === 0 ? "" : "s"} left in ${monthName(month, { month: "long" })}`;
@@ -438,6 +474,9 @@
     const back = !R.expenses.length && !R.incomes.length && lastMonthWithData();
     $("heroCaption").innerHTML = esc(back ? "Nothing spent yet this month." : cap) +
       (back ? ` <button class="btn-text" id="goBack">See ${monthName(back, { month: "long" })} ›</button>` : "");
+    const short = have ? R.budget - have : 0;
+    $("heroWarn").hidden = !(short > 0.005);
+    $("heroWarn").textContent = short > 0.005 ? `Your budgets add up to ${money(R.budget)}: ${money(short)} more than the ${money(have)} you have ${R.income ? "this month" : "a month"}.` : "";
 
     // Categories with spending come first; untouched ones fold into one line
     const active = R.cats.filter(c => R.spentBy.get(c.name)), quiet = R.cats.filter(c => !R.spentBy.get(c.name));
@@ -510,6 +549,12 @@
     c.budget = round2(v); touch(c); e.target.value = money(c.budget); save(); toast(`${c.name} budget is now ${money(c.budget)} a month.`);
   });
   $("catAdd").addEventListener("click", () => openTx({ category: openCat }));
+  document.addEventListener("change", e => {
+    if (e.target.id !== "availIn") return;
+    const inc = data.categories.find(c => c.name === INCOME && !c.deleted), v = parseMoney(e.target.value);
+    if (!(v >= 0)) { e.target.value = money(inc.budget || 0); return toast("Enter an amount, like 1200."); }
+    inc.budget = round2(v); touch(inc); save(); toast(`Got it: ${money(inc.budget)} a month.`);
+  });
   $("catRename").addEventListener("click", () => {
     const c = spendCats().find(x => x.name === openCat), name = $("catName").value.trim();
     if (!name || name === c.name) return;
@@ -531,7 +576,9 @@
     const R = compute(month), m = monthName(month, { month: "long" });
     if (listMode === "income") {
       $("listTitle").textContent = `Income · ${m}`;
-      $("listBody").innerHTML = R.incomes.length ? byDay(R.incomes, () => "Income") : `<div class="empty">No income in ${m} yet.</div>`;
+      const inc = data.categories.find(c => c.name === INCOME && !c.deleted);
+      $("listBody").innerHTML = (inc ? `<div class="avail">Money you have a month <input class="budget-in" id="availIn" inputmode="decimal"
+        value="${money(inc.budget || 0)}" aria-label="Money you have a month"></div>` : "") + (R.incomes.length ? byDay(R.incomes, () => "Income") : `<div class="empty">No income in ${m} yet.</div>`);
       $("listFoot").innerHTML = `<button class="btn-main" id="addIncome">＋ Add income</button>`;
     } else {
       $("listTitle").textContent = `All expenses · ${m}`;
