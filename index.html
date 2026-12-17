@@ -326,14 +326,14 @@
   const parseMoney = s => parseFloat(String(s).replace(/[$,\s]/g, ""));
 
   const ICONS = { Housing: "🏠", Utilities: "💡", Groceries: "🛒", "Dining out": "🍽️", Transportation: "🚌", Health: "🩺",
-    Shopping: "🛍️", Entertainment: "🎬", Subscriptions: "📺", Savings: "🐷", Other: "📦", Income: "💵" };
+    Shopping: "🛍️", Entertainment: "🎬", "Maid Salary": "🧹", Subscriptions: "📺", Savings: "🐷", Other: "📦", Income: "💵" };
   const icon = name => ICONS[name] || "🏷️";
 
   // ---------- Your data, copied from the Claude Sheet "Budget Tracker" ----------
   function seed() {
     const t = "2026-11-17T00:00:00.000Z";
     const cats = [[INCOME, null], ["Housing", 1400], ["Utilities", 200], ["Groceries", 450], ["Dining out", 150],
-      ["Transportation", 120], ["Health", 100], ["Shopping", 150], ["Entertainment", 100], ["Subscriptions", 50],
+      ["Transportation", 120], ["Health", 100], ["Shopping", 150], ["Maid Salary", 100], ["Subscriptions", 50],
       [SAVINGS, 1000], ["Other", 100]];
     const tx = [["2026-11-01", "Paycheck", INCOME, 2800], ["2026-11-01", "Rent", "Housing", 1400],
       ["2026-11-03", "Supermarket", "Groceries", 86.4], ["2026-11-05", "Electric bill", "Utilities", 72.15],
@@ -369,6 +369,18 @@
     scheduleSync();
   }
   const touch = rec => { rec.updatedAt = now(); };
+
+  // One-time change asked for on 2026-12-17: Entertainment becomes Maid Salary.
+  // Only applies while Entertainment is still exactly as it came from the Sheet, so a later edit is never undone.
+  (() => {
+    const ent = data.categories.find(c => !c.deleted && c.name === "Entertainment" && c.updatedAt === "2026-11-17T00:00:00.000Z");
+    if (!ent || data.categories.some(c => !c.deleted && c.name === "Maid Salary")) return;
+    data.transactions.filter(t => t.category === ent.name).forEach(t => { t.category = "Maid Salary"; touch(t); });
+    if (localStorage.getItem(LS.lastCat) === ent.name) localStorage.setItem(LS.lastCat, "Maid Salary");
+    ent.name = "Maid Salary"; touch(ent);
+    localStorage.setItem(LS.data, JSON.stringify(data));
+    localStorage.setItem(LS.dirty, "1");
+  })();
 
   function compute(m) {
     const inMonth = live(data.transactions).filter(t => t.date.startsWith(m));
